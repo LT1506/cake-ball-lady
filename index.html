@@ -129,6 +129,11 @@
   .tile.soldout .t-pic{filter:grayscale(.6);opacity:.7;}
   .t-soldout{background:#FDECEF;border:2px dashed #F0C6D4;border-radius:12px;padding:12px 14px;color:var(--cocoa);font-weight:700;font-size:.92rem;text-align:center;margin:0;}
   .t-desc{color:var(--cocoa-soft);font-size:.9rem;margin:0 0 14px;line-height:1.45;}
+  .desc-list{padding-left:1.25em;list-style:disc;text-align:left;}
+  .desc-list li{margin:0 0 4px;}
+  .desc-list li::marker{color:var(--pink);}
+  .special .desc-list{font-weight:600;font-size:.95rem;opacity:.95;margin:0;}
+  .special .desc-list li::marker{color:inherit;}
   .t-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
   .t-row label{font-weight:800;font-size:.85rem;color:var(--cocoa);}
   .t-row select,.tile .flavsel{padding:9px 11px;border:2px solid #F0E4E0;border-radius:10px;font-family:inherit;font-size:.95rem;color:var(--cocoa);background:#fff;}
@@ -660,6 +665,16 @@
   "use strict";
   var $ = function(id){return document.getElementById(id);};
   function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML;}
+  // Description text from the dashboard: one line stays a sentence, two or more lines become bullet points.
+  // A dash, star or dot typed at the start of a line is dropped so it doesn't double up with the bullet.
+  function descLines(t){
+    return String(t==null?"":t).split(/\r?\n/).map(function(l){ return l.replace(/^\s*[-*•·]+\s*/,"").trim(); }).filter(Boolean);
+  }
+  function descHtml(t,cls){
+    var L=descLines(t), c=cls?' class="'+cls+'"':'';
+    if(L.length<2) return '<p'+c+'>'+esc(L[0]||"")+'</p>';
+    return '<ul class="'+(cls?cls+' ':'')+'desc-list">'+L.map(function(l){ return '<li>'+esc(l)+'</li>'; }).join("")+'</ul>';
+  }
   function fmt(n){return "$"+(Math.round(n*100)/100).toFixed(2);}
 
   // motion + confetti
@@ -903,7 +918,7 @@
         :'<div class="t-pic" style="background:linear-gradient(135deg,'+o.color+','+shade(o.color)+')"></div>';
       if(o.soldOut) el.className+=" soldout";
       el.innerHTML='<button type="button" class="t-head">'+pic+'<div class="t-info"><h3>'+esc(o.title)+'</h3>'+(o.soldOut?'<p class="t-out">Sold out</p>':'<p>'+esc(o.sub||"")+'</p>')+'</div><span class="t-caret">'+(open?"−":"+")+'</span></button>'+
-        '<div class="t-body"'+(open?"":" hidden")+'><p class="t-desc">'+esc(o.desc||"")+'</p>'+
+        '<div class="t-body"'+(open?"":" hidden")+'>'+descHtml(o.desc,"t-desc")+
         (o.soldOut?'<p class="t-soldout">Sold out! Thank you for all the love. Keep an eye on Facebook for the next one.</p>':tileBodyHtml(o))+'</div>';
       grid.appendChild(el);
       if(open && !o.soldOut) refreshTile(el);
@@ -1013,13 +1028,13 @@
       if(s.photos && s.photos.length){
         strip='<div class="spec-photos">'+s.photos.map(function(p){ return '<img src="'+esc(p.img)+'" alt="'+esc(p.cap||s.title)+'" loading="lazy">'; }).join("")+'</div>';
       }
-      el.innerHTML='<span class="tag">'+esc(s.tag)+'</span><h3>'+esc(s.title)+'</h3><p>'+esc(s.body)+'</p>'+strip;
+      el.innerHTML='<span class="tag">'+esc(s.tag)+'</span><h3>'+esc(s.title)+'</h3>'+descHtml(s.body)+strip;
       sg.appendChild(el);
     });
     var bn=null;
     for(var j=0;j<SPECIALS.length;j++){ if(SPECIALS[j].banner){ bn=SPECIALS[j]; break; } }
     var bar=$("saleBar");
-    if(bn){ bar.innerHTML='<b>'+esc(bn.title)+'</b> · '+esc(bn.body); bar.style.background=bn.color||""; bar.hidden=false; }
+    if(bn){ bar.innerHTML='<b>'+esc(bn.title)+'</b> · '+esc(descLines(bn.body).join(" · ")); bar.style.background=bn.color||""; bar.hidden=false; }
     else { bar.hidden=true; }
   }
   buildSpecials();
