@@ -112,6 +112,21 @@ The requirements are the same everywhere:
 
 Everything is in the one file at `DATABASE_PATH`. Copy that file to back up; put it back to restore. If the server is running, copy the `-wal` file next to it as well, or use `sqlite3 tracker.db ".backup backup.db"`.
 
+## Claude-hosted copy (no server)
+
+`claude-artifact/` holds a second way to run the same app: as a single page hosted on your Claude account, opened from the Claude app or claude.ai. It exists so the tracker can be used on a phone before a server is deployed.
+
+- Same screens (`public/app.js`), same styles, same rules (`src/logic.js`).
+- `claude-artifact/store.js` stands in for the server and saves to the page's Claude database: one document per day, plus one for settings and one for saved foods. Only the page's owner can read or write them.
+- `node claude-artifact/build.js` glues those files into `claude-artifact/index.html`, which is the file that gets published. Re-run it after changing any of them.
+
+Differences from the deployed server version:
+
+- **No Apple Health endpoint.** There is no address for a Shortcut to send to.
+- No password screen (Claude's own sign-in protects it) and no Add to Home Screen install.
+- **Its data is separate.** Entries made here do not appear in a deployed server copy, and there is no import between the two yet.
+- It loads at most 1,000 documents, which is about 2.7 years of days.
+
 ## Apple Health via an iOS Shortcut
 
 A website can't read Apple Health, so a Shortcut on your phone reads it and sends it to this endpoint.
@@ -201,6 +216,10 @@ fat-loss-tracker/
     styles.css        Styles; light and dark colors defined once at the top
     sw.js             Service worker (makes it installable; never caches your data)
     manifest.webmanifest, icons/
+  claude-artifact/
+    store.js          Server stand-in for the Claude-hosted copy
+    build.js          Builds claude-artifact/index.html from the files above
+    index.html        Generated; don't edit by hand
   test/logic.test.js  Tests for the rules
 ```
 

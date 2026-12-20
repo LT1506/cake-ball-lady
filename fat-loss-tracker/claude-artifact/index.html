@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fat-Loss Tracker</title>
+<meta name="claude:search" content="A personal fat-loss tracker app. Log food, workouts and a morning weigh-in each day and see calories and protein left against daily targets. A progress screen charts daily weight with a rolling average and progress toward a goal weight. Also called a calorie counter, macro tracker or cutting diary.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/* Mobile-first styles. Colors are defined once as variables so light and
+   dark mode (which follows the phone's setting) swap in one place. */
+
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #191919;
+  --text-2: #666666;
+  --line: #e3e5e9;
+  --track: #e9ebef; /* empty part of progress bars */
+  --accent: #257de0; /* buttons, bars, and the 7-day average line */
+  --accent-text: #ffffff;
+  --over: #c62f30; /* over the calorie target */
+  --good: #008a17;
+  --warn-bg: #fff4d6;
+  --goal: #b4530f; /* goal line on the chart */
+  --dot: #8b8f98; /* daily weigh-in dots */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111214;
+    --surface: #1b1d21;
+    --text: #efefef;
+    --text-2: #9c9c9c;
+    --line: #2c2f35;
+    --track: #2c2f35;
+    --accent: #338ced;
+    --accent-text: #ffffff;
+    --over: #eb6263;
+    --good: #0aac23;
+    --warn-bg: #3a3115;
+    --goal: #e7894f;
+    --dot: #7d828c;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Page: one centered column, padded clear of the notch and the tab bar. */
+main {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 84px);
+}
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+p { margin: 0; }
+.muted { color: var(--text-2); font-size: 14px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- cards ---------- */
+.card {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 16px;
+  margin-top: 12px;
+}
+.card-head { display: flex; justify-content: space-between; align-items: baseline; }
+
+/* ---------- day navigation ---------- */
+.daynav { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+.daynav > div { text-align: center; }
+.daynav button {
+  width: 44px; height: 44px; border-radius: 22px; border: 0;
+  background: var(--surface); color: var(--text); font-size: 22px; line-height: 1;
+}
+.daynav button:disabled { opacity: 0.3; }
+
+/* ---------- big numbers and bars ---------- */
+.label { color: var(--text-2); font-size: 14px; }
+.big { font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big small { font-size: 18px; font-weight: 600; color: var(--text-2); }
+.big.over { color: var(--over); }
+.bar { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; margin: 10px 0 8px; }
+.bar > span { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.bar.over > span { background: var(--over); }
+.bar.good > span { background: var(--good); }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair .card { margin-top: 12px; }
+.pair .big { font-size: 30px; }
+
+/* ---------- forms ---------- */
+input, button, select { font: inherit; color: inherit; }
+input[type="text"], input[type="number"], input[type="password"] {
+  width: 100%; min-width: 0;
+  height: 46px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg);
+  font-size: 16px; /* 16px stops iOS zooming in when a field is focused */
+}
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; }
+.row > .fixed { flex: 0 0 auto; }
+.stack > * + * { margin-top: 8px; }
+.btn {
+  height: 46px; padding: 0 18px; border: 0; border-radius: 10px;
+  background: var(--accent); color: var(--accent-text); font-weight: 600;
+}
+.btn.secondary { background: var(--track); color: var(--text); }
+.btn.block { width: 100%; }
+.link { background: none; border: 0; padding: 8px 0; color: var(--accent); font-size: 14px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); min-height: 32px; }
+.check input { width: 20px; height: 20px; }
+
+/* ---------- saved-food chips ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chip {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+  padding: 8px 12px; min-height: 44px; text-align: left; line-height: 1.2;
+}
+.chip small { display: block; color: var(--text-2); font-size: 12px; }
+.chip.removing { border-color: var(--over); }
+.chip.removing::after { content: " ✕"; color: var(--over); }
+
+/* ---------- lists ---------- */
+.list { list-style: none; margin: 0; padding: 0; }
+.list li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; border-top: 1px solid var(--line); min-height: 44px;
+}
+.list li:first-child { border-top: 0; }
+.list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list .meta { color: var(--text-2); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.x {
+  width: 36px; height: 36px; border: 0; border-radius: 18px; flex: 0 0 auto;
+  background: none; color: var(--text-2); font-size: 16px;
+}
+
+/* ---------- suggestion banner ---------- */
+.banner { background: var(--warn-bg); }
+.banner .row { margin-top: 12px; }
+
+/* ---------- progress page ---------- */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile { background: var(--surface); border-radius: 14px; padding: 12px; margin-top: 12px; }
+.tile .value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile .label { font-size: 12px; }
+.ends { display: flex; justify-content: space-between; }
+
+.segmented { display: inline-flex; background: var(--track); border-radius: 9px; padding: 2px; }
+.segmented button {
+  border: 0; background: none; padding: 6px 12px; border-radius: 7px; font-size: 13px; color: var(--text-2);
+}
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; }
+
+.chart { position: relative; margin-top: 8px; touch-action: pan-y; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--text-2); font-size: 11px; }
+.chart .avg { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--dot); }
+.chart .end { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart .goal { stroke: var(--goal); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart .goal-label { fill: var(--text-2); font-size: 11px; }
+.chart .cross { stroke: var(--text-2); stroke-width: 1; }
+.tip {
+  position: absolute; top: 0; pointer-events: none;
+  background: var(--text); color: var(--bg);
+  border-radius: 8px; padding: 6px 9px; font-size: 12px; line-height: 1.35; white-space: nowrap;
+}
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; }
+.legend .k-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+.legend .k-avg { width: 16px; height: 2px; background: var(--accent); }
+.legend .k-goal { width: 16px; height: 0; border-top: 2px dashed var(--goal); }
+
+/* ---------- settings ---------- */
+.field { display: block; padding: 10px 0; border-top: 1px solid var(--line); }
+.field:first-of-type { border-top: 0; }
+.field .name { display: block; font-weight: 600; font-size: 15px; }
+.field .hint { display: block; color: var(--text-2); font-size: 13px; margin-bottom: 6px; }
+.token {
+  font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; user-select: all;
+}
+
+/* ---------- login ---------- */
+.login { padding-top: 18vh; text-align: center; }
+.login img { width: 72px; height: 72px; border-radius: 16px; }
+.login h1 { margin: 12px 0 16px; }
+
+/* ---------- bottom tab bar ---------- */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: center;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs[hidden] { display: none; }
+.tabs button {
+  flex: 1; max-width: 173px; height: 56px; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 11px; color: var(--text-2);
+}
+.tabs button[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- toast (brief message at the bottom) ---------- */
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom) + 72px);
+  background: var(--text); color: var(--bg);
+  padding: 10px 16px; border-radius: 20px; font-size: 14px; max-width: 90vw; text-align: center;
+}
+.toast[hidden] { display: none; }
+
+</style>
+</head>
+<body>
+<main id="view" aria-live="polite"></main>
+<nav id="tabs" class="tabs" hidden aria-label="Sections">
+    <button data-tab="today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      Today
+    </button>
+    <button data-tab="progress">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l5 5 4-3 7 8"/><path d="M4 20h16"/></svg>
+      Progress
+    </button>
+    <button data-tab="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      Settings
+    </button>
+  </nav>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+(function () {
+// The rules of the app, as plain functions with no database or web code.
+// If you want to change how a number is calculated, this is the file.
+
+// ---------- dates ----------
+// Days are plain "YYYY-MM-DD" strings everywhere, which sort correctly as text.
+
+function isValidDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// "Today" in a given time zone, for when the phone didn't tell us the date.
+function todayInTimezone(timezone, now = new Date()) {
+  // en-CA formats dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+}
+
+function isValidTimezone(tz) {
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- daily targets ----------
+
+// Calorie target for one day:
+//   base target + (add-back % of that day's workout active calories)
+// Example: base 2100, 400 active calories, 50% add-back -> 2300.
+function calorieTarget(settings, activeCalories) {
+  const addBack = Math.round((activeCalories * settings.workout_addback_pct) / 100);
+  return {
+    base: settings.base_calories,
+    active_calories: activeCalories,
+    add_back: addBack,
+    total: settings.base_calories + addBack,
+  };
+}
+
+// ---------- weight trend ----------
+
+// Rolling average ending on `date`: the mean of every weigh-in in the last
+// `windowDays` days (including `date`). Missed days are simply skipped.
+// Returns { avg, count }, with avg = null when there are no weigh-ins in the window.
+function rollingAverage(weighIns, date, windowDays) {
+  const from = addDays(date, -(windowDays - 1));
+  const inWindow = weighIns.filter((w) => w.date >= from && w.date <= date);
+  if (inWindow.length === 0) return { avg: null, count: 0 };
+  const sum = inWindow.reduce((total, w) => total + w.weight_lb, 0);
+  return { avg: sum / inWindow.length, count: inWindow.length };
+}
+
+// One point per calendar day from `from` to `to`, for the chart:
+//   { date, weight (or null if no weigh-in that day), avg (or null) }
+function trendSeries(weighIns, from, to, windowDays) {
+  const byDate = new Map(weighIns.map((w) => [w.date, w.weight_lb]));
+  const points = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    points.push({
+      date: d,
+      weight: byDate.has(d) ? byDate.get(d) : null,
+      avg: rollingAverage(weighIns, d, windowDays).avg,
+    });
+  }
+  return points;
+}
+
+// An average is only trusted for the plateau check if it's built from at
+// least half the days in the window (4 of 7).
+function minWeighInsForAverage(windowDays) {
+  return Math.ceil(windowDays / 2);
+}
+
+// ---------- auto-adjust suggestion ----------
+
+// Should the app suggest lowering the base target today?
+// Yes when the rolling average today is not lower than it was `plateau_days`
+// ago. It only ever returns a suggestion; nothing is changed until confirmed.
+// Returns null (no suggestion) or { old_base, new_base, avg_now, avg_then, ... }.
+function adjustmentSuggestion(settings, weighIns, today) {
+  const { avg_window_days: windowDays, plateau_days: plateauDays } = settings;
+
+  // Give a new target the full plateau period to work before judging it.
+  if (settings.last_adjustment_date && today < addDays(settings.last_adjustment_date, plateauDays)) {
+    return null;
+  }
+  // "Not now" was tapped recently.
+  if (settings.suggestion_snoozed_until && today < settings.suggestion_snoozed_until) return null;
+
+  const newBase = settings.base_calories - settings.adjust_step_calories;
+  if (newBase < settings.min_base_calories) return null; // already at the floor
+
+  const compareDate = addDays(today, -plateauDays);
+  const now = rollingAverage(weighIns, today, windowDays);
+  const then = rollingAverage(weighIns, compareDate, windowDays);
+  const needed = minWeighInsForAverage(windowDays);
+  if (now.count < needed || then.count < needed) return null; // not enough data
+
+  if (now.avg <= settings.goal_weight_lb) return null; // goal reached
+  // Compare at the 0.1 lb precision the app displays, so "204.1 -> 204.1"
+  // counts as no drop even if the raw averages differ by a few hundredths.
+  const tenths = (lb) => Math.round(lb * 10);
+  if (tenths(now.avg) < tenths(then.avg)) return null; // still dropping: all good
+
+  return {
+    old_base: settings.base_calories,
+    new_base: newBase,
+    step: settings.adjust_step_calories,
+    plateau_days: plateauDays,
+    avg_window_days: windowDays,
+    avg_now: now.avg,
+    avg_then: then.avg,
+    compare_date: compareDate,
+  };
+}
+
+// ---------- progress toward the goal ----------
+
+function progressStats(settings, weighIns, today) {
+  const windowDays = settings.avg_window_days;
+  const { avg } = rollingAverage(weighIns, today, windowDays);
+  const start = settings.start_weight_lb;
+  const goal = settings.goal_weight_lb;
+  const totalToLose = start - goal;
+
+  let percent = null;
+  if (avg !== null && totalToLose > 0) {
+    percent = Math.min(100, Math.max(0, ((start - avg) / totalToLose) * 100));
+  }
+
+  // Recent pace: change in the rolling average over the last 14 days, per week.
+  const earlier = rollingAverage(weighIns, addDays(today, -14), windowDays).avg;
+  const pacePerWeek = avg !== null && earlier !== null ? (earlier - avg) / 2 : null;
+
+  return {
+    current_avg: avg,
+    start_weight_lb: start,
+    goal_weight_lb: goal,
+    lost_lb: avg === null ? null : start - avg,
+    to_go_lb: avg === null ? null : Math.max(0, avg - goal),
+    percent,
+    pace_lb_per_week: pacePerWeek,
+  };
+}
+
+window.logic = {
+  isValidDate,
+  addDays,
+  todayInTimezone,
+  isValidTimezone,
+  calorieTarget,
+  rollingAverage,
+  trendSeries,
+  minWeighInsForAverage,
+  adjustmentSuggestion,
+  progressStats,
+};
+
+})();
+</script>
+<script>
+// Data layer for the Claude-hosted copy of the tracker.
+//
+// The normal app talks to a server (src/routes.js). A page hosted by Claude
+// has no server, so this file answers the same calls ("GET /day", "POST
+// /food-entries", ...) itself and keeps the data in the page's Claude
+// database. The screens in public/app.js don't know the difference.
+//
+// What is stored (collection "tracker", readable and writable by the owner only):
+//   tracker/settings      the settings object
+//   tracker/foods         { items: [saved foods] }
+//   tracker/d-2026-12-20  one document per day: { date, entries, workouts, weight_lb }
+
+(function () {
+  const logic = window.logic;
+
+  // Same starting values as src/db.js. Used until settings are saved once.
+  const DEFAULT_SETTINGS = {
+    base_calories: 2100,
+    protein_target_g: 180,
+    workout_addback_pct: 50,
+    start_weight_lb: 212,
+    goal_weight_lb: 182,
+    avg_window_days: 7,
+    plateau_days: 14,
+    adjust_step_calories: 150,
+    min_base_calories: 1600,
+    timezone: 'America/Chicago',
+    last_adjustment_date: null,
+    suggestion_snoozed_until: null,
+  };
+
+  // name -> [min, max, whole number?]   (same limits as src/routes.js)
+  const EDITABLE_SETTINGS = {
+    base_calories: [800, 6000, true],
+    protein_target_g: [0, 500, true],
+    workout_addback_pct: [0, 100, false],
+    start_weight_lb: [50, 700, false],
+    goal_weight_lb: [50, 700, false],
+    avg_window_days: [1, 30, true],
+    plateau_days: [7, 60, true],
+    adjust_step_calories: [0, 1000, true],
+    min_base_calories: [800, 6000, true],
+  };
+  const SNOOZE_DAYS = 7;
+
+  // ---------- in-memory copy of the database ----------
+  const cache = { settings: null, foods: [], days: new Map() };
+  let db = null;
+  let status = 'loading'; // 'loading' | 'slow' | 'ready' | 'unavailable'
+
+  window.storeNotice = () =>
+    ({
+      loading: 'Loading your saved data…',
+      slow: "Can't reach your saved data yet. Still trying; what you see may be out of date.",
+      unavailable: "Saved data isn't available in this view, so nothing can be saved here. Open the page in Claude while signed in.",
+      ready: '',
+    })[status];
+
+  const changed = () => window.onStoreChange && window.onStoreChange();
+
+  // ---------- reading ----------
+  const getSettings = () => ({ ...DEFAULT_SETTINGS, ...(cache.settings || {}) });
+
+  function getDay(date) {
+    const d = cache.days.get(date) || {};
+    return {
+      date,
+      entries: [...(d.entries || [])],
+      workouts: [...(d.workouts || [])],
+      weight_lb: d.weight_lb ?? null,
+      weight_source: d.weight_source ?? null,
+    };
+  }
+
+  const getWeighIns = () =>
+    [...cache.days.values()]
+      .filter((d) => typeof d.weight_lb === 'number')
+      .map((d) => ({ date: d.date, weight_lb: d.weight_lb }))
+      .sort((a, b) => (a.date < b.date ? -1 : 1));
+
+  // ---------- writing ----------
+  // Writes to one document happen one at a time, in order.
+  const queues = {};
+  function write(id, data) {
+    if (status === 'unavailable') throw new Error("Saved data isn't available in this view.");
+    if (status !== 'ready') throw new Error('Still loading your saved data. Try again in a moment.');
+    const ref = db.doc('tracker/' + id);
+    const job = (queues[id] || Promise.resolve())
+      .catch(() => {})
+      .then(() => (data === null ? ref.delete() : ref.set(data)));
+    queues[id] = job;
+    return job.catch((error) => {
+      throw new Error(
+        error && error.code === 'quota_exceeded' ? 'Storage is full. Nothing was saved.' : "Couldn't save. Check your connection and try again."
+      );
+    });
+  }
+
+  // Each save updates the in-memory copy only after the database accepted
+  // it, so a failed save never shows as if it had worked.
+  async function saveDay(day) {
+    const empty = !day.entries.length && !day.workouts.length && day.weight_lb === null;
+    await write('d-' + day.date, empty ? null : day);
+    if (empty) cache.days.delete(day.date);
+    else cache.days.set(day.date, day);
+  }
+
+  async function saveFoods(items) {
+    await write('foods', { items });
+    cache.foods = items;
+  }
+
+  async function saveSettings(settings) {
+    await write('settings', settings);
+    cache.settings = settings;
+  }
+
+  // ---------- input checks (same messages as the server) ----------
+  function number(value, label, { min, max, integer = false }) {
+    const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+    if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`${label} must be a number.`);
+    if (integer && !Number.isInteger(n)) throw new Error(`${label} must be a whole number.`);
+    if (n < min || n > max) throw new Error(`${label} must be between ${min} and ${max}.`);
+    return n;
+  }
+  function date(value) {
+    if (!logic.isValidDate(value)) throw new Error('Date must look like 2026-01-31.');
+    return value;
+  }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // ---------- the calls the screens make ----------
+  const routes = {
+    'GET /day': ({ query }) => {
+      const settings = getSettings();
+      const day = getDay(date(query.get('date')));
+      const today = query.get('today') ? date(query.get('today')) : day.date;
+      const activeCalories = day.workouts.reduce((sum, w) => sum + w.active_calories, 0);
+      const target = logic.calorieTarget(settings, activeCalories);
+      const caloriesEaten = day.entries.reduce((sum, e) => sum + e.calories, 0);
+      const proteinEaten = day.entries.reduce((sum, e) => sum + e.protein_g, 0);
+      return {
+        date: day.date,
+        target,
+        addback_pct: settings.workout_addback_pct,
+        calories: { eaten: caloriesEaten, target: target.total, left: target.total - caloriesEaten },
+        protein: { eaten: proteinEaten, target: settings.protein_target_g, left: settings.protein_target_g - proteinEaten },
+        entries: day.entries,
+        workouts: day.workouts,
+        weigh_in: day.weight_lb === null ? null : { weight_lb: day.weight_lb, source: day.weight_source || 'manual' },
+        suggestion: logic.adjustmentSuggestion(settings, getWeighIns(), today),
+      };
+    },
+
+    'GET /foods': () => [...cache.foods].sort((a, b) => (b.last_used || 0) - (a.last_used || 0)),
+
+    'POST /food-entries': async ({ body }) => {
+      const day = getDay(date(body.date));
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!name || name.length > 80) throw new Error('Food name must be 1-80 characters.');
+      const entry = {
+        id: newId(),
+        name,
+        calories: Math.round(number(body.calories, 'Calories', { min: 0, max: 10000 })),
+        protein_g: number(body.protein_g ?? 0, 'Protein', { min: 0, max: 1000 }),
+      };
+      day.entries.push(entry);
+      await saveDay(day);
+
+      // Keep the one-tap list up to date.
+      const foods = cache.foods.map((f) => ({ ...f }));
+      const existing = body.save_as_food ? foods.find((f) => f.name === name) : foods.find((f) => String(f.id) === String(body.food_id));
+      if (existing) {
+        existing.last_used = Date.now();
+        if (body.save_as_food) Object.assign(existing, { calories: entry.calories, protein_g: entry.protein_g });
+        await saveFoods(foods);
+      } else if (body.save_as_food) {
+        foods.push({ id: newId(), name, calories: entry.calories, protein_g: entry.protein_g, last_used: Date.now() });
+        await saveFoods(foods);
+      }
+      return { ok: true };
+    },
+
+    'DELETE /food-entries': async ({ id }) => {
+      // The id doesn't say which day it is in, so look through the days.
+      for (const stored of cache.days.values()) {
+        if ((stored.entries || []).some((e) => e.id === id)) {
+          const day = getDay(stored.date);
+          day.entries = day.entries.filter((e) => e.id !== id);
+          await saveDay(day);
+        }
+      }
+      return { ok: true };
+    },
+
+    'DELETE /foods': async ({ id }) => {
+      await saveFoods(cache.foods.filter((f) => String(f.id) !== id));
+      return { ok: true };
+    },
+
+    'POST /workouts': async ({ body }) => {
+      const day = getDay(date(body.date));
+      day.workouts.push({
+        id: newId(),
+        active_calories: Math.round(number(body.active_calories, 'Active calories', { min: 1, max: 10000 })),
+        source: 'manual',
+      });
+      await saveDay(day);
+      return { ok: true };
+    },
+
+    'DELETE /workouts': async ({ id }) => {
+      for (const stored of cache.days.values()) {
+        if ((stored.workouts || []).some((w) => w.id === id)) {
+          const day = getDay(stored.date);
+          day.workouts = day.workouts.filter((w) => w.id !== id);
+          await saveDay(day);
+        }
+      }
+      return { ok: true };
+    },
+
+    'PUT /weigh-ins': async ({ body }) => {
+      const day = getDay(date(body.date));
+      day.weight_lb = Math.round(number(body.weight_lb, 'Weight', { min: 50, max: 700 }) * 10) / 10;
+      day.weight_source = 'manual';
+      await saveDay(day);
+      return { ok: true };
+    },
+
+    'DELETE /weigh-ins': async ({ id }) => {
+      const day = getDay(date(id));
+      day.weight_lb = null;
+      day.weight_source = null;
+      await saveDay(day);
+      return { ok: true };
+    },
+
+    'GET /progress': ({ query }) => {
+      const today = date(query.get('today'));
+      const settings = getSettings();
+      const weighIns = getWeighIns();
+      return {
+        stats: logic.progressStats(settings, weighIns, today),
+        avg_window_days: settings.avg_window_days,
+        points: weighIns.length ? logic.trendSeries(weighIns, weighIns[0].date, today, settings.avg_window_days) : [],
+      };
+    },
+
+    'GET /settings': () => ({ settings: getSettings(), api_token: null }),
+
+    'PUT /settings': async ({ body }) => {
+      const current = getSettings();
+      const next = { ...current };
+      for (const [key, [min, max, integer]] of Object.entries(EDITABLE_SETTINGS)) {
+        if (body[key] != null) next[key] = number(body[key], key.replaceAll('_', ' '), { min, max, integer });
+      }
+      if (body.timezone != null) {
+        if (!logic.isValidTimezone(body.timezone)) throw new Error('Unknown time zone. Example: America/Chicago');
+        next.timezone = body.timezone;
+      }
+      if (next.goal_weight_lb >= next.start_weight_lb) throw new Error('Goal weight must be below start weight.');
+      // Changing the base target by hand restarts the plateau clock.
+      if (next.base_calories !== current.base_calories) next.last_adjustment_date = localToday();
+      await saveSettings(next);
+      return { settings: next };
+    },
+
+    'POST /suggestion/accept': async ({ body }) => {
+      const today = date(body.today);
+      const settings = getSettings();
+      const suggestion = logic.adjustmentSuggestion(settings, getWeighIns(), today);
+      if (!suggestion) throw new Error('There is no suggestion to accept right now.');
+      await saveSettings({ ...settings, base_calories: suggestion.new_base, last_adjustment_date: today });
+      return { ok: true, base_calories: suggestion.new_base };
+    },
+
+    'POST /suggestion/snooze': async ({ body }) => {
+      await saveSettings({ ...getSettings(), suggestion_snoozed_until: logic.addDays(date(body.today), SNOOZE_DAYS) });
+      return { ok: true };
+    },
+  };
+
+  function localToday() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  // Stands in for the server: api('DELETE', '/workouts/abc') -> routes['DELETE /workouts']({ id: 'abc' })
+  window.localApi = async function (method, path, body) {
+    const [pathname, search] = path.split('?');
+    const query = new URLSearchParams(search || '');
+    let key = `${method} ${pathname}`;
+    let id;
+    if (!routes[key]) {
+      const cut = pathname.lastIndexOf('/');
+      key = `${method} ${pathname.slice(0, cut)}`;
+      id = decodeURIComponent(pathname.slice(cut + 1));
+    }
+    if (!routes[key]) throw new Error('Not available in this copy of the app.');
+    return routes[key]({ query, body: body || {}, id });
+  };
+
+  // ---------- connect to the Claude database ----------
+  // One subscription for the whole app. Each delivery replaces the in-memory
+  // copy, so changes made on another device show up here too.
+  function onData(snap) {
+    cache.settings = null;
+    cache.foods = [];
+    cache.days = new Map();
+    for (const doc of snap.docs) {
+      const data = doc.data() || {};
+      if (doc.id === 'settings') cache.settings = { ...data };
+      else if (doc.id === 'foods') cache.foods = Array.isArray(data.items) ? data.items.map((f) => ({ ...f })) : [];
+      else if (doc.id.startsWith('d-') && logic.isValidDate(data.date)) cache.days.set(data.date, data);
+    }
+    // Only a confirmed (not cached) answer proves what is stored, so only
+    // then is saving allowed.
+    if (!snap.metadata.fromCache) {
+      clearTimeout(slowTimer);
+      status = 'ready';
+    }
+    changed();
+  }
+
+  const slowTimer = setTimeout(() => {
+    if (status === 'loading') {
+      status = 'slow';
+      changed();
+    }
+  }, 10000);
+
+  (async () => {
+    db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (!db) {
+      clearTimeout(slowTimer);
+      status = 'unavailable';
+      return changed();
+    }
+    db.collection('tracker').limit(1000).onSnapshot(onData, () => {
+      clearTimeout(slowTimer);
+      status = 'unavailable';
+      changed();
+    });
+  })();
+})();
+
+</script>
+<script>
+// The whole front end. No framework and no build step:
+//   1. `state` says which screen and which day we're looking at.
+//   2. render() fetches what that screen needs and writes HTML into <main>.
+//   3. Taps and form submits call the API, then render() again.
+
+const view = document.querySelector('#view');
+const tabs = document.querySelector('#tabs');
+const toastEl = document.querySelector('#toast');
+
+const state = {
+  tab: 'today', // 'today' | 'progress' | 'settings' | 'login'
+  date: localToday(), // the day shown on the Today screen
+  range: 90, // days shown on the chart (0 = all)
+  removingFoods: false, // "Edit" mode for the saved-food chips
+  newToken: null, // a just-generated API token, shown once
+};
+
+// ---------- small helpers ----------
+
+// Today's date on this phone, as YYYY-MM-DD.
+function localToday() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// "2026-12-20" -> "Sun, Dec 20"
+function prettyDate(dateStr, options = { weekday: 'short', month: 'short', day: 'numeric' }) {
+  return new Date(dateStr + 'T00:00:00Z').toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+}
+
+// Always escape text that came from user input before putting it in HTML.
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+const int = (n) => Math.round(n).toLocaleString('en-US'); // 2300 -> "2,300"
+const one = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US'); // 208.44 -> "208.4"
+const lb = (n) => Number(n).toFixed(1); // weights always show one decimal: "204.0"
+const percent = (part, whole) => (whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0);
+
+let toastTimer;
+function toast(message) {
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 3000);
+}
+
+// Call the server. Returns the JSON, or throws an Error with a readable message.
+async function api(method, path, body) {
+  // The Claude-hosted copy has no server: store.js answers the same calls.
+  if (window.localApi) return window.localApi(method, path, body);
+  let response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && path !== '/login') {
+    state.tab = 'login';
+    render();
+    throw new Error('Please log in.');
+  }
+  if (!response.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+// ---------- screens ----------
+
+async function render() {
+  tabs.hidden = state.tab === 'login';
+  for (const button of tabs.querySelectorAll('button')) {
+    if (button.dataset.tab === state.tab) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  try {
+    if (state.tab === 'login') renderLogin();
+    else if (state.tab === 'today') await renderToday();
+    else if (state.tab === 'progress') await renderProgress();
+    else if (state.tab === 'settings') await renderSettings();
+  } catch (error) {
+    if (state.tab !== 'login') toast(error.message);
+  }
+  // Claude-hosted copy only: say so while saved data is loading or unreachable.
+  const notice = window.storeNotice ? window.storeNotice() : '';
+  if (notice) view.insertAdjacentHTML('afterbegin', `<p class="card muted">${esc(notice)}</p>`);
+}
+
+function renderLogin() {
+  view.innerHTML = `
+    <div class="login">
+      <img src="/icons/icon-192.png" alt="">
+      <h1>Fat-Loss Tracker</h1>
+      <form data-form="login" class="stack">
+        <input type="password" name="password" placeholder="Password" aria-label="Password"
+               autocomplete="current-password" required>
+        <button class="btn block">Log in</button>
+      </form>
+    </div>`;
+}
+
+// ----- Today -----
+async function renderToday() {
+  const today = localToday();
+  const [day, foods] = await Promise.all([
+    api('GET', `/day?date=${state.date}&today=${today}`),
+    api('GET', '/foods'),
+  ]);
+  const isToday = state.date === today;
+  const { calories, protein, target } = day;
+  const over = calories.left < 0;
+  const proteinDone = protein.left <= 0;
+
+  const targetLine = target.add_back
+    ? `${int(target.base)} base + ${int(target.add_back)} back from workout (${one(day.addback_pct)}% of ${int(target.active_calories)})`
+    : `Rest-day target`;
+
+  const suggestion = day.suggestion && isToday ? `
+    <section class="card banner">
+      <h2>Weight has stalled</h2>
+      <p>Your ${day.suggestion.avg_window_days}-day average hasn't dropped in ${day.suggestion.plateau_days} days
+         (${lb(day.suggestion.avg_then)} → ${lb(day.suggestion.avg_now)} lb).
+         Lower your base target from ${int(day.suggestion.old_base)} to
+         <strong>${int(day.suggestion.new_base)}</strong> calories?</p>
+      <div class="row">
+        <button class="btn" data-action="accept-suggestion">Lower to ${int(day.suggestion.new_base)}</button>
+        <button class="btn secondary" data-action="snooze-suggestion">Not now</button>
+      </div>
+    </section>` : '';
+
+  view.innerHTML = `
+    <header class="daynav">
+      <button data-action="prev-day" aria-label="Previous day">‹</button>
+      <div>
+        <h1>${isToday ? 'Today' : prettyDate(state.date)}</h1>
+        <p class="muted">${isToday ? prettyDate(state.date) : '<button class="link" data-action="go-today">Back to today</button>'}</p>
+      </div>
+      <button data-action="next-day" aria-label="Next day" ${isToday ? 'disabled' : ''}>›</button>
+    </header>
+
+    ${suggestion}
+
+    <section class="card">
+      <p class="label">${over ? 'Calories over target' : 'Calories left'}</p>
+      <p class="big ${over ? 'over' : ''}">${int(Math.abs(calories.left))}</p>
+      <div class="bar ${over ? 'over' : ''}"><span style="width:${percent(calories.eaten, calories.target)}%"></span></div>
+      <p class="num">${int(calories.eaten)} eaten of <strong>${int(calories.target)}</strong></p>
+      <p class="muted">${targetLine}</p>
+    </section>
+
+    <section class="card">
+      <p class="label">${proteinDone ? 'Protein target hit' : 'Protein left'}</p>
+      <p class="big">${proteinDone ? '✓' : one(protein.left)} <small>${proteinDone ? '' : 'g'}</small></p>
+      <div class="bar ${proteinDone ? 'good' : ''}"><span style="width:${percent(protein.eaten, protein.target)}%"></span></div>
+      <p class="num">${one(protein.eaten)} g eaten of <strong>${int(protein.target)} g</strong></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Log food</h2>
+        ${foods.length ? `<button class="link" data-action="toggle-remove-foods">${state.removingFoods ? 'Done' : 'Edit saved'}</button>` : ''}
+      </div>
+      ${foods.length ? `
+        <div class="chips">
+          ${foods.map((f) => `
+            <button class="chip ${state.removingFoods ? 'removing' : ''}"
+                    data-action="${state.removingFoods ? 'remove-food' : 'log-food'}" data-id="${f.id}"
+                    data-name="${esc(f.name)}" data-calories="${f.calories}" data-protein="${f.protein_g}">
+              ${esc(f.name)}<small>${int(f.calories)} cal · ${one(f.protein_g)} g</small>
+            </button>`).join('')}
+        </div>
+        ${state.removingFoods ? '<p class="muted">Tap a saved food to remove it.</p>' : ''}` : ''}
+      <form data-form="food" class="stack">
+        <input type="text" name="name" placeholder="Food name" aria-label="Food name" maxlength="80" required autocomplete="off">
+        <div class="row">
+          <input type="number" name="calories" placeholder="Calories" aria-label="Calories" inputmode="numeric" min="0" max="10000" required>
+          <input type="number" name="protein_g" placeholder="Protein (g)" aria-label="Protein in grams" inputmode="decimal" min="0" max="1000" step="any">
+          <button class="btn fixed">Add</button>
+        </div>
+        <label class="check"><input type="checkbox" name="save_as_food"> Save for one-tap logging</label>
+      </form>
+      ${day.entries.length ? `
+        <ul class="list">
+          ${day.entries.map((e) => `
+            <li>
+              <span class="grow">${esc(e.name)}</span>
+              <span class="meta">${int(e.calories)} cal · ${one(e.protein_g)} g</span>
+              <button class="x" data-action="delete-entry" data-id="${e.id}" aria-label="Remove ${esc(e.name)}">✕</button>
+            </li>`).join('')}
+        </ul>` : '<p class="muted">Nothing logged yet.</p>'}
+    </section>
+
+    <section class="card">
+      <h2>Workout</h2>
+      <form data-form="workout" class="row">
+        <input type="number" name="active_calories" placeholder="Active calories" aria-label="Active calories" inputmode="numeric" min="1" max="10000" required>
+        <button class="btn fixed">Add</button>
+      </form>
+      ${day.workouts.length ? `
+        <ul class="list">
+          ${day.workouts.map((w) => `
+            <li>
+              <span class="grow">${int(w.active_calories)} active cal${w.source === 'apple_health' ? ' <span class="muted">· Apple Health</span>' : ''}</span>
+              <button class="x" data-action="delete-workout" data-id="${w.id}" aria-label="Remove workout">✕</button>
+            </li>`).join('')}
+        </ul>` : '<p class="muted" style="margin-top:8px">No workout logged: rest-day target.</p>'}
+    </section>
+
+    <section class="card">
+      <h2>Morning weigh-in</h2>
+      <form data-form="weigh-in" class="row">
+        <input type="number" name="weight_lb" placeholder="Weight (lb)" aria-label="Weight in pounds" inputmode="decimal" min="50" max="700" step="any"
+               value="${day.weigh_in ? day.weigh_in.weight_lb : ''}" required>
+        <button class="btn fixed">${day.weigh_in ? 'Update' : 'Save'}</button>
+      </form>
+      ${day.weigh_in ? `
+        <p class="muted" style="margin-top:4px">
+          Saved${day.weigh_in.source === 'apple_health' ? ' from Apple Health' : ''}.
+          <button class="link" data-action="delete-weigh-in">Remove</button>
+        </p>` : ''}
+    </section>`;
+}
+
+// ----- Progress -----
+async function renderProgress() {
+  const data = await api('GET', `/progress?today=${localToday()}`);
+  const s = data.stats;
+  const windowLabel = `${data.avg_window_days}-day average`;
+  const points = state.range ? data.points.slice(-state.range) : data.points;
+  const weighIns = data.points.filter((p) => p.weight !== null).reverse().slice(0, 14);
+  const dash = '–';
+
+  view.innerHTML = `
+    <header class="daynav"><span></span><div><h1>Progress</h1></div><span></span></header>
+
+    <div class="tiles">
+      <div class="tile"><p class="value">${s.current_avg === null ? dash : lb(s.current_avg)}</p><p class="label">${windowLabel} (lb)</p></div>
+      <div class="tile"><p class="value">${s.lost_lb === null ? dash : lb(s.lost_lb)}</p><p class="label">lb lost</p></div>
+      <div class="tile"><p class="value">${s.to_go_lb === null ? dash : lb(s.to_go_lb)}</p><p class="label">lb to go</p></div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Toward ${one(s.goal_weight_lb)} lb</h2>
+        <span class="muted num">${s.percent === null ? '' : Math.round(s.percent) + '%'}</span>
+      </div>
+      <div class="bar good"><span style="width:${s.percent || 0}%"></span></div>
+      <div class="ends muted num"><span>Start ${one(s.start_weight_lb)}</span><span>Goal ${one(s.goal_weight_lb)}</span></div>
+      ${s.pace_lb_per_week === null ? '' : `
+        <p class="muted" style="margin-top:8px">Last 14 days:
+          ${Math.abs(s.pace_lb_per_week) < 0.05 ? 'no change' : `${one(Math.abs(s.pace_lb_per_week))} lb/week ${s.pace_lb_per_week > 0 ? 'down' : 'up'}`}.</p>`}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Weight</h2>
+        <div class="segmented" role="group" aria-label="Chart range">
+          ${[[30, '30d'], [90, '90d'], [0, 'All']].map(([days, label]) =>
+            `<button data-action="range" data-days="${days}" aria-pressed="${state.range === days}">${label}</button>`).join('')}
+        </div>
+      </div>
+      ${points.length ? `
+        <div class="chart" id="chart"></div>
+        <div class="legend">
+          <span><i class="k-dot"></i>Daily weigh-in</span>
+          <span><i class="k-avg"></i>${windowLabel}</span>
+          <span><i class="k-goal"></i>Goal</span>
+        </div>` : '<p class="muted">No weigh-ins yet. Log your morning weight on the Today tab.</p>'}
+    </section>
+
+    ${weighIns.length ? `
+      <section class="card">
+        <h2>Recent weigh-ins</h2>
+        <ul class="list">
+          ${weighIns.map((p) => `
+            <li>
+              <span class="grow">${prettyDate(p.date)}</span>
+              <span class="meta">${lb(p.weight)} lb · avg ${lb(p.avg)}</span>
+            </li>`).join('')}
+        </ul>
+      </section>` : ''}`;
+
+  if (points.length) drawChart(document.querySelector('#chart'), points, s.goal_weight_lb, windowLabel);
+}
+
+// Draws the weight chart as SVG: gray dots for each weigh-in, a blue line for
+// the rolling average, and a dashed line at the goal. Touch or hover to read values.
+function drawChart(el, points, goal, windowLabel) {
+  const W = el.clientWidth || 340;
+  const H = 220;
+  const m = { top: 14, right: 12, bottom: 22, left: 34 }; // margins around the plot
+
+  // Y scale: cover every value and the goal, rounded out to whole "steps".
+  const values = points.flatMap((p) => [p.weight, p.avg]).filter((v) => v !== null);
+  const lo = Math.min(goal, ...values);
+  const hi = Math.max(goal, ...values);
+  const step = [1, 2, 5, 10, 20, 50].find((s) => (hi - lo) / s <= 7) || 100;
+  const yMin = Math.floor((lo - 0.5) / step) * step;
+  const yMax = Math.ceil((hi + 0.5) / step) * step;
+  const x = (i) => m.left + (points.length === 1 ? 0.5 : i / (points.length - 1)) * (W - m.left - m.right);
+  const y = (v) => m.top + ((yMax - v) / (yMax - yMin)) * (H - m.top - m.bottom);
+
+  let svg = '';
+  for (let v = yMin; v <= yMax; v += step) {
+    svg += `<line class="grid" x1="${m.left}" x2="${W - m.right}" y1="${y(v)}" y2="${y(v)}"/>
+            <text class="axis" x="${m.left - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+
+  // Date labels: first, middle and last day.
+  const labelAt = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
+  labelAt.forEach((i, n) => {
+    const anchor = labelAt.length === 1 ? 'middle' : n === 0 ? 'start' : n === labelAt.length - 1 ? 'end' : 'middle';
+    svg += `<text class="axis" x="${x(i)}" y="${H - 4}" text-anchor="${anchor}">${prettyDate(points[i].date, { month: 'short', day: 'numeric' })}</text>`;
+  });
+
+  // Goal line.
+  svg += `<line class="goal" x1="${m.left}" x2="${W - m.right}" y1="${y(goal)}" y2="${y(goal)}"/>
+          <text class="goal-label" x="${W - m.right}" y="${y(goal) - 5}" text-anchor="end">Goal ${one(goal)}</text>`;
+
+  // Daily weigh-ins.
+  const r = points.length > 120 ? 1.8 : 2.6;
+  points.forEach((p, i) => {
+    if (p.weight !== null) svg += `<circle class="dot" cx="${x(i)}" cy="${y(p.weight)}" r="${r}"/>`;
+  });
+
+  // Rolling average line (breaks wherever there's no average).
+  let path = '';
+  let penDown = false;
+  points.forEach((p, i) => {
+    if (p.avg === null) return (penDown = false);
+    path += `${penDown ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.avg).toFixed(1)}`;
+    penDown = true;
+  });
+  svg += `<path class="avg" d="${path}"/>`;
+  const last = points.length - 1;
+  if (points[last].avg !== null) svg += `<circle class="end" cx="${x(last)}" cy="${y(points[last].avg)}" r="4.5"/>`;
+
+  svg += `<line class="cross" id="cross" y1="${m.top}" y2="${H - m.bottom}" visibility="hidden"/>`;
+  el.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" role="img"
+         aria-label="Daily weight and ${windowLabel}. The same numbers are listed under Recent weigh-ins.">${svg}</svg>
+    <div class="tip" hidden></div>`;
+
+  // Touch / hover: show the nearest day's numbers.
+  const cross = el.querySelector('#cross');
+  const tip = el.querySelector('.tip');
+  function show(event) {
+    const box = el.getBoundingClientRect();
+    const px = event.clientX - box.left;
+    const i = Math.max(0, Math.min(last, Math.round(((px - m.left) / (W - m.left - m.right)) * last))) || 0;
+    const p = points[i];
+    cross.setAttribute('x1', x(i));
+    cross.setAttribute('x2', x(i));
+    cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<strong>${prettyDate(p.date)}</strong><br>
+      Weigh-in: ${p.weight === null ? 'none' : lb(p.weight) + ' lb'}<br>
+      ${windowLabel}: ${p.avg === null ? 'none' : lb(p.avg) + ' lb'}`;
+    tip.hidden = false;
+    const left = Math.max(0, Math.min(W - tip.offsetWidth, x(i) - tip.offsetWidth / 2));
+    tip.style.left = left + 'px';
+  }
+  function hide() {
+    cross.setAttribute('visibility', 'hidden');
+    tip.hidden = true;
+  }
+  el.addEventListener('pointerdown', show);
+  el.addEventListener('pointermove', show);
+  el.addEventListener('pointerleave', hide);
+  el.addEventListener('pointercancel', hide);
+}
+
+// ----- Settings -----
+// Each row: [setting name, label, hint, step]
+const SETTING_FIELDS = [
+  ['base_calories', 'Base calorie target', 'Your rest-day target.', 1],
+  ['workout_addback_pct', 'Workout add-back (%)', 'Share of workout active calories added to the target.', 'any'],
+  ['protein_target_g', 'Protein target (g)', 'Same every day.', 1],
+  ['start_weight_lb', 'Start weight (lb)', '', 'any'],
+  ['goal_weight_lb', 'Goal weight (lb)', '', 'any'],
+  ['avg_window_days', 'Weight average (days)', 'Length of the rolling average.', 1],
+  ['plateau_days', 'Plateau length (days)', 'No drop in the average for this long triggers a suggestion.', 1],
+  ['adjust_step_calories', 'Suggested cut (calories)', 'How much the suggestion lowers the base target.', 1],
+  ['min_base_calories', 'Lowest base target', 'The app never suggests going below this.', 1],
+];
+
+async function renderSettings() {
+  const { settings, api_token: token } = await api('GET', '/settings');
+  const endpoint = `${location.origin}/api/health`;
+
+  view.innerHTML = `
+    <header class="daynav"><span></span><div><h1>Settings</h1></div><span></span></header>
+
+    <section class="card">
+      <h2>Targets and rules</h2>
+      <form data-form="settings">
+        ${SETTING_FIELDS.map(([key, label, hint, step]) => `
+          <label class="field">
+            <span class="name">${label}</span>
+            <span class="hint">${hint}</span>
+            <input type="number" name="${key}" value="${settings[key]}" step="${step}" inputmode="decimal" required>
+          </label>`).join('')}
+        <label class="field">
+          <span class="name">Time zone</span>
+          <span class="hint">Only used when the Apple Health Shortcut doesn't send a date.</span>
+          <input type="text" name="timezone" value="${esc(settings.timezone)}" autocapitalize="off" autocomplete="off" required>
+        </label>
+        <button class="btn block" style="margin-top:8px">Save settings</button>
+      </form>
+    </section>
+
+    ${window.localApi ? `
+    <section class="card stack">
+      <h2>Apple Health</h2>
+      <p class="muted">This copy runs inside Claude and saves to your Claude account. It has no address an iOS Shortcut can send to; that needs the deployed server version described in the README.</p>
+    </section>` : `
+    <section class="card stack">
+      <h2>Apple Health (iOS Shortcut)</h2>
+      <p class="muted">Your Shortcut sends active calories and weight to this address, using a personal API token. The README shows the exact setup.</p>
+      <p class="token">${esc(endpoint)}</p>
+      ${state.newToken ? `
+        <p><strong>Your new token</strong> (shown only once, copy it now):</p>
+        <p class="token" id="token">${esc(state.newToken)}</p>
+        <button class="btn secondary block" data-action="copy-token">Copy token</button>` : `
+        <p class="muted">${token
+          ? `A token exists (created ${esc(token.created_at.slice(0, 10))}, ${token.last_used_at ? 'last used ' + esc(token.last_used_at.slice(0, 10)) : 'never used'}).`
+          : 'No token yet.'}</p>
+        <button class="btn secondary block" data-action="new-token">${token ? 'Replace token' : 'Create token'}</button>`}
+    </section>
+
+    <section class="card">
+      <button class="btn secondary block" data-action="logout">Log out</button>
+    </section>`}`;
+}
+
+// ---------- actions: taps on anything with data-action ----------
+
+const actions = {
+  'prev-day': () => (state.date = addDays(state.date, -1)),
+  'next-day': () => (state.date = addDays(state.date, 1)),
+  'go-today': () => (state.date = localToday()),
+  range: (el) => (state.range = Number(el.dataset.days)),
+  'toggle-remove-foods': () => (state.removingFoods = !state.removingFoods),
+
+  'log-food': async (el) => {
+    await api('POST', '/food-entries', {
+      date: state.date,
+      name: el.dataset.name,
+      calories: Number(el.dataset.calories),
+      protein_g: Number(el.dataset.protein),
+      food_id: el.dataset.id,
+    });
+    toast(`Logged ${el.dataset.name}`);
+  },
+  'remove-food': (el) => api('DELETE', `/foods/${el.dataset.id}`),
+  'delete-entry': (el) => api('DELETE', `/food-entries/${el.dataset.id}`),
+  'delete-workout': (el) => api('DELETE', `/workouts/${el.dataset.id}`),
+  'delete-weigh-in': () => api('DELETE', `/weigh-ins/${state.date}`),
+
+  'accept-suggestion': async () => {
+    const result = await api('POST', '/suggestion/accept', { today: localToday() });
+    toast(`Base target is now ${int(result.base_calories)}`);
+  },
+  'snooze-suggestion': () => api('POST', '/suggestion/snooze', { today: localToday() }),
+
+  'new-token': async () => {
+    if (!confirm('Create a new API token? Any existing token stops working.')) return;
+    state.newToken = (await api('POST', '/token')).token;
+  },
+  'copy-token': async () => {
+    await navigator.clipboard.writeText(state.newToken);
+    toast('Token copied');
+  },
+  logout: async () => {
+    await api('POST', '/logout');
+    state.tab = 'login';
+  },
+};
+
+document.addEventListener('click', async (event) => {
+  const tabButton = event.target.closest('[data-tab]');
+  if (tabButton) {
+    state.tab = tabButton.dataset.tab;
+    state.newToken = null;
+    if (state.tab === 'today') state.date = localToday();
+    await render();
+    return window.scrollTo(0, 0); // each screen starts at the top
+  }
+  const el = event.target.closest('[data-action]');
+  if (!el) return;
+  try {
+    await actions[el.dataset.action](el);
+  } catch (error) {
+    toast(error.message);
+  }
+  render();
+});
+
+// ---------- forms: anything with data-form ----------
+
+const forms = {
+  login: async (f) => {
+    await api('POST', '/login', { password: f.password });
+    state.tab = 'today';
+    state.date = localToday();
+  },
+  food: (f) =>
+    api('POST', '/food-entries', {
+      date: state.date,
+      name: f.name,
+      calories: Number(f.calories),
+      protein_g: f.protein_g === '' ? 0 : Number(f.protein_g),
+      save_as_food: f.save_as_food === 'on',
+    }),
+  workout: (f) => api('POST', '/workouts', { date: state.date, active_calories: Number(f.active_calories) }),
+  'weigh-in': async (f) => {
+    await api('PUT', '/weigh-ins', { date: state.date, weight_lb: Number(f.weight_lb) });
+    toast('Weigh-in saved');
+  },
+  settings: async (f) => {
+    const body = { timezone: f.timezone.trim() };
+    for (const [key] of SETTING_FIELDS) body[key] = Number(f[key]);
+    await api('PUT', '/settings', body);
+    toast('Settings saved');
+  },
+};
+
+document.addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-form]');
+  if (!form) return;
+  event.preventDefault();
+  const fields = Object.fromEntries(new FormData(form)); // { name: value, ... }
+  try {
+    await forms[form.dataset.form](fields);
+    render();
+  } catch (error) {
+    toast(error.message); // keep what was typed so it can be fixed
+  }
+});
+
+// ---------- start ----------
+
+// Coming back to the app on a new day should show the new day.
+let lastSeenDay = localToday();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || state.tab === 'login') return;
+  const today = localToday();
+  if (today !== lastSeenDay) {
+    lastSeenDay = today;
+    state.date = today;
+  }
+  // Don't redraw (and wipe) a form someone is in the middle of typing in.
+  if (!isTyping()) render();
+});
+
+// True while a field is focused or holds text that hasn't been saved yet.
+// Redrawing then would wipe it.
+const isTyping = () =>
+  (view.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') ||
+  [...view.querySelectorAll('input:not([type=checkbox])')].some((input) => input.value !== input.defaultValue);
+
+if (window.localApi) {
+  // Claude-hosted copy: redraw when saved data arrives or changes on another
+  // device, but never under someone's fingers; catch up when they finish.
+  let stale = false;
+  window.onStoreChange = () => (isTyping() ? (stale = true) : render());
+  view.addEventListener('focusout', () => setTimeout(() => stale && !isTyping() && ((stale = false), render()), 0));
+  // Keep the open screen across page updates.
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ tab: state.tab, date: state.date, range: state.range }));
+  const start = (saved) => {
+    if (saved && saved.tab && saved.tab !== 'login') Object.assign(state, { tab: saved.tab, date: saved.date || state.date, range: saved.range ?? state.range });
+    render();
+  };
+  hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+} else {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  render();
+}
+
+</script>
+</body>
+</html>

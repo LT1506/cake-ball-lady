@@ -55,6 +55,8 @@ function toast(message) {
 
 // Call the server. Returns the JSON, or throws an Error with a readable message.
 async function api(method, path, body) {
+  // The Claude-hosted copy has no server: store.js answers the same calls.
+  if (window.localApi) return window.localApi(method, path, body);
   let response;
   try {
     response = await fetch('/api' + path, {
@@ -91,6 +93,9 @@ async function render() {
   } catch (error) {
     if (state.tab !== 'login') toast(error.message);
   }
+  // Claude-hosted copy only: say so while saved data is loading or unreachable.
+  const notice = window.storeNotice ? window.storeNotice() : '';
+  if (notice) view.insertAdjacentHTML('afterbegin', `<p class="card muted">${esc(notice)}</p>`);
 }
 
 function renderLogin() {
@@ -415,6 +420,11 @@ async function renderSettings() {
       </form>
     </section>
 
+    ${window.localApi ? `
+    <section class="card stack">
+      <h2>Apple Health</h2>
+      <p class="muted">This copy runs inside Claude and saves to your Claude account. It has no address an iOS Shortcut can send to; that needs the deployed server version described in the README.</p>
+    </section>` : `
     <section class="card stack">
       <h2>Apple Health (iOS Shortcut)</h2>
       <p class="muted">Your Shortcut sends active calories and weight to this address, using a personal API token. The README shows the exact setup.</p>
@@ -431,7 +441,7 @@ async function renderSettings() {
 
     <section class="card">
       <button class="btn secondary block" data-action="logout">Log out</button>
-    </section>`;
+    </section>`}`;
 }
 
 // ---------- actions: taps on anything with data-action ----------
@@ -449,7 +459,7 @@ const actions = {
       name: el.dataset.name,
       calories: Number(el.dataset.calories),
       protein_g: Number(el.dataset.protein),
-      food_id: Number(el.dataset.id),
+      food_id: el.dataset.id,
     });
     toast(`Logged ${el.dataset.name}`);
   },
@@ -551,9 +561,30 @@ document.addEventListener('visibilitychange', () => {
     state.date = today;
   }
   // Don't redraw (and wipe) a form someone is in the middle of typing in.
-  if (!view.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') render();
+  if (!isTyping()) render();
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+// True while a field is focused or holds text that hasn't been saved yet.
+// Redrawing then would wipe it.
+const isTyping = () =>
+  (view.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') ||
+  [...view.querySelectorAll('input:not([type=checkbox])')].some((input) => input.value !== input.defaultValue);
 
-render();
+if (window.localApi) {
+  // Claude-hosted copy: redraw when saved data arrives or changes on another
+  // device, but never under someone's fingers; catch up when they finish.
+  let stale = false;
+  window.onStoreChange = () => (isTyping() ? (stale = true) : render());
+  view.addEventListener('focusout', () => setTimeout(() => stale && !isTyping() && ((stale = false), render()), 0));
+  // Keep the open screen across page updates.
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ tab: state.tab, date: state.date, range: state.range }));
+  const start = (saved) => {
+    if (saved && saved.tab && saved.tab !== 'login') Object.assign(state, { tab: saved.tab, date: saved.date || state.date, range: saved.range ?? state.range });
+    render();
+  };
+  hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+} else {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  render();
+}
