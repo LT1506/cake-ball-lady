@@ -1,0 +1,17 @@
+{
+  "name": "fat-loss-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal fat-loss tracker: calories, protein, workouts, weigh-ins, 7-day weight trend.",
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.0.0"
+  }
+}
